@@ -10,7 +10,7 @@ from google.genai import types
 st.set_page_config(page_title="ORT AI", page_icon="🎓", layout="centered")
 
 # Модели по порядку: если первая не отвечает (лимит/ошибка) — берётся следующая
-MODELS = ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-2.5-flash-lite"]
+MODELS = ["gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]
 
 QUICK_TOPICS = {
     "➗ Дроби": "Объясни тему «Дроби» для ОРТ: правила и 2 примера с решением.",
@@ -74,14 +74,14 @@ def build_contents(messages):
 
 def stream_answer(client, messages, system):
     """Генератор текста для st.write_stream с запасными моделями."""
-    last_error = None
+    errors = []
     for model in MODELS:
         started = False
         try:
             stream = client.models.generate_content_stream(
                 model=model,
                 contents=build_contents(messages),
-                config=types.GenerateContentConfig(system_instruction=system, temperature=0.3),
+                config=types.GenerateContentConfig(system_instruction=system),
             )
             for chunk in stream:
                 if chunk.text:
@@ -89,11 +89,11 @@ def stream_answer(client, messages, system):
                     yield chunk.text
             return
         except Exception as e:  # noqa: BLE001
-            last_error = e
+            errors.append(f"{model}: {str(e)[:150]}")
             if started:  # уже выдали часть ответа — не дублируем
                 yield "\n\n⚠️ Ответ прервался. Попробуй ещё раз."
                 return
-    yield f"⚠️ ИИ сейчас недоступен. Попробуй через минуту.\n\n`{last_error}`"
+    yield "⚠️ ИИ сейчас недоступен. Попробуй через минуту.\n\n" + "\n\n".join(f"`{x}`" for x in errors)
 
 
 def ask_once(client, prompt, system="", json_mode=False):
@@ -102,7 +102,6 @@ def ask_once(client, prompt, system="", json_mode=False):
         try:
             cfg = types.GenerateContentConfig(
                 system_instruction=system or None,
-                temperature=0.5,
                 response_mime_type="application/json" if json_mode else None,
             )
             r = client.models.generate_content(model=model, contents=prompt, config=cfg)
